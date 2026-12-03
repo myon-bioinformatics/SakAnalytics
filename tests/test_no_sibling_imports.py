@@ -24,6 +24,12 @@ KNOWN_EXCEPTIONS = {
     ("tests/test_sakanalytics.py", "path:scripts"),
     # このリポジトリの scripts/ のベンチマーク（-O ガードが親の fleet_check.run_main に渡す場所）。Aoi の scripts/ ではない
     ("tests/test_fleet.py", "path:scripts/benchmark_neighbor_retention.py"),
+    # このリポジトリ自身の scripts/ci_checks.py（CI ワークフロー契約テスト）。Aoi の scripts/ ではない
+    ("tests/test_fleet.py", "path:scripts/ci_checks.py checkout-parent --repo myon-bioinformatics/myon-bioinformatics"),
+    ("tests/test_fleet.py", "path:scripts/ci_checks.py resolve-repo --repo myon-bioinformatics/myon-bioinformatics --repo-id 638801160 --ref refs/heads/main --heading Parent"),
+    ("tests/test_fleet.py", "path:scripts/ci_checks.py verify-vendor-dispatch --parent-dir .parent-dispatch --manifest vendor.lock.json"),
+    ("tests/test_proposition_seed_audit.py", "path:scripts/ci_checks.py"),
+    ("tests/test_proposition_seed_audit.py", "path:scripts/ci_checks.py resolve-repo --repo myon-bioinformatics/Aoi --repo-id 1402862784 --ref refs/heads/main --heading Aoi"),
     ("sakalib/proposition_seed_audit.py", "import:propositions"),
     ("sakalib/synthetic_rule_discovery.py", "import:propositions"),
     # もしもボックスの --readout / readout() は、同じ表を PythDRagoras の評価で読み戻す（任意。遅延 import）
