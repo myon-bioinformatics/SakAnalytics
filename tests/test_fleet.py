@@ -139,7 +139,7 @@ def test_vendored_launcher_keeps_its_contract(tool):
 
 # Historical runtime comparisons are frozen evidence, never re-executed old code.
 def test_neighbor_retention_evidence_is_frozen_without_old_benchmark():
-    assert not (ROOT / "scripts/benchmark_neighbor_retention.py").exists()
+    assert not list(ROOT.rglob("benchmark_neighbor_retention.py"))
     saved = json.loads((ROOT / "docs/neighbor-retention-measurement.json").read_text(encoding="utf-8"))
     assert saved["baseline_sha"] == "95cfacd4f8aeb29eda0696a61f503e25a8789fce"
     assert (saved["seed"], saved["rows"]) == (20261104, 200)
