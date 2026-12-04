@@ -1,8 +1,9 @@
 """🌐 Fleet contracts through the parent's shared checks (vendor/fleet_check.py): vendor lock, parent pins, CI jobs,
-Node entries through the vendored py_launch.cjs, the launcher contract and the benchmark -O guard.
+Node entries through the vendored py_launch.cjs and the launcher contract.
+Historical neighbor timings are stored as data, not re-executed from retired Git history.
 
 共通の検査（ロックのバイト列・親のピン・ジョブの本文・Node 26 の解決・Node と Python の一致・ランチャーの契約・
-アクションのピン・vendor-dispatch の中身・ベンチマークの -O ガード）は親の vendor/fleet_check.py を呼ぶ。
+アクションのピン・vendor-dispatch の中身）は親の vendor/fleet_check.py を呼ぶ。
 ここに残すのは、このリポジトリの期待値（ピン・ツール・ケース・文言）だけ。
 
 Node entry: `node vendor/py_launch.cjs --env-var <TOOL>_PYTHON -- sakalib/<tool>.py ARGS` (no per-tool wrapper).
