@@ -1647,7 +1647,9 @@ def test_simulation_reuses_invariant_probabilities(monkeypatch, sims):
 
     tg = _four_team_season()
     # Exercise a tie as well as repeated opponents; retain the same input for both analyses.
-    tie = tg.head(2).with_columns(pl.lit(1).alias("rf"), pl.lit(1).alias("ra"))
+    tie = tg.filter((pl.col("date") == "2024-04-01") & pl.col("team").is_in(["d", "g"]))
+    tie = tie.with_columns(pl.lit(1).alias("rf"), pl.lit(1).alias("ra"))
+    assert tie.height == 2 and tie.filter(pl.col("is_home")).height == 1
     tg = pl.concat([tg, tie], how="vertical_relaxed")
     home = tg.filter(pl.col("is_home"))
     pairs = home.select("team", "opp").unique().height
