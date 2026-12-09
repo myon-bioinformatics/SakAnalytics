@@ -1947,19 +1947,20 @@ def _season_metric_tables(tg, st, scoring, trajectory, wave_eps):
 
 
 def _assemble_season_metrics(base, parts):
-    """Align metric columns on unique season/team keys without boxing cells.
+    """Assemble unique season/team rows in schema order using compact values.
 
-    Only row positions cross the Python boundary. Retain native typed columns,
-    consume each part once and gather only when its keys need realignment.
+    Keep column names once in the schema, not in every result row. Consume
+    each part once and preserve typed nulls and all identity checks.
     """
     keys = ("season", "team")
     schema = dict(base.schema)
-    positions = {}
-    for i, key in enumerate(base.select(*keys).iter_rows()):
-        if None in key or key in positions:
+    season_index, team_index = (base.columns.index(k) for k in keys)
+    records = {}
+    for row in base.iter_rows():
+        key = (row[season_index], row[team_index])
+        if None in key or key in records:
             raise ValueError(f"invalid or duplicate base season/team: {key}")
-        positions[key] = i
-    columns = base.get_columns()
+        records[key] = list(row)
     for part in parts:
         fields = dict(part.schema)
         if any(fields.pop(k, None) != schema[k] for k in keys):
@@ -1967,23 +1968,19 @@ def _assemble_season_metrics(base, parts):
         if fields.keys() & schema.keys():
             raise ValueError("overlapping season metric columns")
         schema.update(fields)
-        indices = [None] * base.height
-        for i, key in enumerate(part.select(*keys).iter_rows()):
-            j = positions.get(key)
-            if j is None or indices[j] is not None:
+        if part.columns[:2] != list(keys):
+            part = part.select(*keys, *fields)
+        seen = set()
+        for row in part.iter_rows():
+            key = row[:2]
+            if key not in records or key in seen:
                 raise ValueError(f"unknown or duplicate metric season/team: {key}")
-            indices[j] = i
-        if not fields:
-            continue
-        if part.height == 0:
-            columns.extend(pl.repeat(None, base.height, dtype=dtype, eager=True).alias(name)
-                           for name, dtype in fields.items())
-        elif part.height == base.height and all(i == j for i, j in enumerate(indices)):
-            columns.extend(part.select(*fields).get_columns())
-        else:
-            index = pl.Series(indices, dtype=pl.get_index_type())
-            columns.extend(part.select(pl.exclude(*keys).gather(index)).get_columns())
-    return pl.DataFrame(columns)
+            records[key].extend(row[2:])
+            seen.add(key)
+        missing = (None,) * len(fields)
+        for key in records.keys() - seen:
+            records[key].extend(missing)
+    return pl.DataFrame(list(records.values()), schema=schema, orient="row")
 
 
 def add_explanatory(st: pl.DataFrame) -> pl.DataFrame:
