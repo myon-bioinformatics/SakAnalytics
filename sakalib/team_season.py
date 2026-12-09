@@ -1947,19 +1947,19 @@ def _season_metric_tables(tg, st, scoring, trajectory, wave_eps):
 
 
 def _assemble_season_metrics(base, parts):
-    """Assemble the season report's one-row-per-team metrics in schema order.
+    """Align metric columns on unique season/team keys without boxing cells.
 
-    Consume each result once; absent observations are null. Reject ambiguous
-    identities or columns instead of multiplying rows or silently overwriting.
+    Only row positions cross the Python boundary. Retain native typed columns,
+    consume each part once and gather only when its keys need realignment.
     """
     keys = ("season", "team")
     schema = dict(base.schema)
-    records = {}
-    for row in base.iter_rows(named=True):
-        key = tuple(row[k] for k in keys)
-        if None in key or key in records:
+    positions = {}
+    for i, key in enumerate(base.select(*keys).iter_rows()):
+        if None in key or key in positions:
             raise ValueError(f"invalid or duplicate base season/team: {key}")
-        records[key] = row
+        positions[key] = i
+    columns = base.get_columns()
     for part in parts:
         fields = dict(part.schema)
         if any(fields.pop(k, None) != schema[k] for k in keys):
@@ -1967,17 +1967,23 @@ def _assemble_season_metrics(base, parts):
         if fields.keys() & schema.keys():
             raise ValueError("overlapping season metric columns")
         schema.update(fields)
-        seen = set()
-        for row in part.iter_rows(named=True):
-            key = tuple(row.pop(k) for k in keys)
-            if key not in records or key in seen:
+        indices = [None] * base.height
+        for i, key in enumerate(part.select(*keys).iter_rows()):
+            j = positions.get(key)
+            if j is None or indices[j] is not None:
                 raise ValueError(f"unknown or duplicate metric season/team: {key}")
-            records[key].update(row)
-            seen.add(key)
-        missing = dict.fromkeys(fields)
-        for key in records.keys() - seen:
-            records[key].update(missing)
-    return pl.DataFrame(list(records.values()), schema=schema)
+            indices[j] = i
+        if not fields:
+            continue
+        if part.height == 0:
+            columns.extend(pl.repeat(None, base.height, dtype=dtype, eager=True).alias(name)
+                           for name, dtype in fields.items())
+        elif part.height == base.height and all(i == j for i, j in enumerate(indices)):
+            columns.extend(part.select(*fields).get_columns())
+        else:
+            index = pl.Series(indices, dtype=pl.get_index_type())
+            columns.extend(part.select(pl.exclude(*keys).gather(index)).get_columns())
+    return pl.DataFrame(columns)
 
 
 def add_explanatory(st: pl.DataFrame) -> pl.DataFrame:
