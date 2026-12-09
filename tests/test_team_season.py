@@ -1866,12 +1866,54 @@ def test_season_metric_assembly_matches_typed_left_joins():
     assert _assemble_season_metrics(base.head(0), [empty]).schema == {**base.schema, "optional": pl.Int64}
 
 
+def test_season_metric_assembly_preserves_native_columns_and_missing_indices(monkeypatch):
+    from polars.testing import assert_frame_equal
+    from sakalib.team_season import _assemble_season_metrics
+
+    keys = {"season": pl.Int32, "team": pl.Utf8}
+    base = pl.DataFrame({
+        "season": [2025, 2024, 2024, 2025],
+        "team": ["a", "b", "a", "b"],
+        "exact_int": [2**60 + 1, 2**60 + 3, -2**60 + 1, None],
+    }, schema={**keys, "exact_int": pl.Int64})
+    ordered = base.select(*keys).with_columns(label=pl.Series(["a", "b", None, "d"]))
+    sparse = pl.DataFrame({
+        "season": [2025, 2024, 2025], "team": ["b", "b", "a"],
+        "value": [float("nan"), float("inf"), None],
+        "flag": [False, None, True],
+        "large": [2**60 + 7, -2**60 + 5, None],
+    }, schema={**keys, "value": pl.Float64, "flag": pl.Boolean, "large": pl.Int64})
+    empty = pl.DataFrame(schema={**keys, "empty": pl.Float64})
+    key_only = base.select(*keys).reverse()
+    expected = base
+    for part in (ordered, sparse, empty, key_only):
+        expected = expected.join(part, on=list(keys), how="left", maintain_order="left")
+
+    # The only row iteration allowed is over the two identity columns.
+    original = pl.DataFrame.iter_rows
+    def identity_rows(frame, *args, **kwargs):
+        assert frame.columns == list(keys)
+        return original(frame, *args, **kwargs)
+    with monkeypatch.context() as m:
+        m.setattr(pl.DataFrame, "iter_rows", identity_rows)
+        actual = _assemble_season_metrics(base, iter((ordered, sparse, empty, key_only)))
+        no_rows = _assemble_season_metrics(base.head(0), [empty])
+    assert_frame_equal(actual, expected, check_exact=True)
+    assert actual["exact_int"].to_list() == base["exact_int"].to_list()
+    assert no_rows.schema == {**base.schema, "empty": pl.Float64}
+    assert no_rows.height == 0
+
+
+
+
 @pytest.mark.parametrize("kind, message", [
     ("duplicate", "unknown or duplicate"),
     ("unknown", "unknown or duplicate"),
     ("overlap", "overlapping"),
     ("key_dtype", "key schema"),
     ("base_duplicate", "duplicate base"),
+    ("base_null", "invalid or duplicate base"),
+    ("part_null", "unknown or duplicate"),
 ])
 def test_season_metric_assembly_rejects_ambiguous_inputs(kind, message):
     from sakalib.team_season import _assemble_season_metrics
@@ -1885,6 +1927,10 @@ def test_season_metric_assembly_rejects_ambiguous_inputs(kind, message):
         rows = [(2024, "b", 1.5)]
     elif kind == "base_duplicate":
         base = pl.concat([base, base])
+    elif kind == "base_null":
+        base = base.with_columns(pl.lit(None, dtype=pl.Utf8).alias("team"))
+    elif kind == "part_null":
+        rows = [(2024, None, 1.5)]
     fields = {**keys, "value" if kind != "overlap" else "G": pl.Float64}
     if kind == "key_dtype":
         fields["season"] = pl.Int64
